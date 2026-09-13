@@ -12,6 +12,7 @@ import {
   approveArtisan,
   rejectArtisan,
   resyncAddressVerification,
+  unlockAddressRetry,
 } from "@/services/artisansService";
 import {
   Mail,
@@ -77,6 +78,8 @@ export default function ArtisanProfilePage() {
   const [actionLoading, setActionLoading] = useState(null);
   const [resyncing, setResyncing] = useState(false);
   const [resyncMsg, setResyncMsg] = useState(null);
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockMsg, setUnlockMsg] = useState(null);
 
   async function loadData(artisanId) {
     try {
@@ -108,6 +111,22 @@ export default function ArtisanProfilePage() {
     } finally {
       setResyncing(false);
       setTimeout(() => setResyncMsg(null), 6000);
+    }
+  };
+
+  const handleUnlockRetry = async () => {
+    if (!artisan?.id) return;
+    setUnlocking(true);
+    setUnlockMsg(null);
+    try {
+      const res = await unlockAddressRetry(artisan.id);
+      setUnlockMsg({ text: res.message, isError: !res.success });
+      await loadData(id);
+    } catch (err) {
+      setUnlockMsg({ text: getErrorMessage(err), isError: true });
+    } finally {
+      setUnlocking(false);
+      setTimeout(() => setUnlockMsg(null), 6000);
     }
   };
 
@@ -325,6 +344,10 @@ export default function ArtisanProfilePage() {
         // Only makes sense to poll QoreID once we actually have a request in flight.
         const canResync = addr.status === "IN_PROGRESS" && !!addr.qoreidRequestId;
 
+        // NOT_VERIFIED locks the artisan's self-service retry (a real, paid
+        // QoreID visit already ran) — an admin can re-open it here.
+        const canUnlockRetry = addr.status === "NOT_VERIFIED";
+
         const qr = addr.qoreidResponse || null;
         const reportStatus   = qr && pick(qr, ["address.status.status", "status.status", "status"]);
         const reportApproved = qr && pick(qr, ["address.approvedAt", "status.approvedAt", "approvedAt", "completedAt"]);
@@ -377,6 +400,17 @@ export default function ArtisanProfilePage() {
                     {resyncing ? "Checking..." : "Check Verification"}
                   </button>
                 )}
+                {canUnlockRetry && (
+                  <button
+                    type="button"
+                    onClick={handleUnlockRetry}
+                    disabled={unlocking}
+                    className="flex items-center gap-1.5 rounded-full border border-red-300 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${unlocking ? "animate-spin" : ""}`} />
+                    {unlocking ? "Unlocking..." : "Allow Retry"}
+                  </button>
+                )}
                 <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${statusCfg.cls}`}>
                   {statusCfg.label}
                 </span>
@@ -392,6 +426,18 @@ export default function ArtisanProfilePage() {
                 }`}
               >
                 {resyncMsg.text}
+              </div>
+            )}
+
+            {unlockMsg && (
+              <div
+                className={`mb-4 rounded-lg px-3 py-2 text-xs font-medium ${
+                  unlockMsg.isError
+                    ? "bg-red-50 text-red-700 border border-red-200"
+                    : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                }`}
+              >
+                {unlockMsg.text}
               </div>
             )}
 

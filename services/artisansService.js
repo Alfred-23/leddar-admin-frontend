@@ -85,3 +85,11 @@ export async function resyncAddressVerification(artisanId) {
   const res = await apiClient.post(`/admin/artisans/${artisanId}/address/resync`, {});
   return res.data;
 }
+
+// A NOT_VERIFIED address is locked from artisan self-service retry (a real,
+// paid QoreID agent visit already ran and came back unconfirmed) — this lets
+// an admin re-open it once the artisan has fixed their address details.
+export async function unlockAddressRetry(artisanId) {
+  const res = await apiClient.post(`/admin/artisans/${artisanId}/address/unlock-retry`, {});
+  return res.data;
+}
